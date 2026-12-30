@@ -246,9 +246,9 @@ if [ "${WINMAC_GPU:-}" = metal ]; then
   # EXEC of a wave64 program run as two halves is balloted where it is written. The shader cache keys on it: the first
   # sessions with it translate every program again.
   d WINMAC_HALVES_EXEC_BALLOT 1
-  # Stalls: a use waits 12 to 100 ms for a new pipeline and is then left out for the frame instead of holding it up to
-  # half a second; held GPU work is tested every millisecond; AMD-only instructions are rewritten at their first trap;
-  # a DirectStorage read that needs no staging starts ahead of one that waits for it.
+  # Stalls: a use waits 12 ms (compute up to 100) for a new pipeline and is then left out for the frame instead of
+  # holding it up to half a second; held GPU work is tested every millisecond; AMD-only instructions are rewritten at
+  # their first trap; a DirectStorage read that needs no staging starts ahead of one that waits for it.
   d WINMAC_LIVE_BUDGET 1
   d WINMAC_METAL_HELD_POLL 1
   d WINMAC_REWRITE_TRAPS 1

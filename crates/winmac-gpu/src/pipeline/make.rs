@@ -271,13 +271,14 @@ const BUDGET: Duration = Duration::from_millis(500);
 
 /// `WINMAC_LIVE_BUDGET=1`: once the title is past its first 300 frames, a
 /// use waits for a pipeline that is still being made by these budgets instead of [`BUDGET`]'s half second, and
-/// is skipped for that frame past them (the frame line's `skipped`). A pipeline's first waited frame, with at
-/// most [`BURST_QUEUE`] pipelines queued, waits longer, so one new pipeline or a few are there within the frame;
+/// is skipped for that frame past them (the frame line's `skipped`). A compute pipeline's first waited frame, with
+/// at most [`BURST_QUEUE`] pipelines queued, waits longer, so one new pipeline or a few are there within the frame;
 /// a burst of them, or a slow one's later frames, wait only the short time, and the workers make them behind the
-/// frames. `WINMAC_GRAPHICS_BUDGET_MS` and `WINMAC_COMPUTE_BUDGET_MS` give the time outright (and turn this on).
-const GRAPHICS_QUIET_MS: u64 = 80;
+/// frames. A graphics pipeline always waits the short time: at 80 ms for its first frame, a first drive (Rush Hour,
+/// 60 s, M5 Pro) had 127-140 frames of 60 ms or more, and 17-22 at 12 ms.
+/// `WINMAC_GRAPHICS_BUDGET_MS` and `WINMAC_COMPUTE_BUDGET_MS` give the time outright (and turn this on).
+const GRAPHICS_MS: u64 = 12;
 const COMPUTE_QUIET_MS: u64 = 100;
-const GRAPHICS_BURST_MS: u64 = 12;
 const COMPUTE_BURST_MS: u64 = 20;
 const BURST_QUEUE: u64 = 8;
 
@@ -306,10 +307,10 @@ fn live_budget(on: bool, graphics: bool, frame: u64, first_frame: bool, waiting:
     if let Some(ms) = override_ms {
         return Duration::from_millis(ms);
     }
-    let ms = if first_frame && waiting <= BURST_QUEUE {
-        if graphics { GRAPHICS_QUIET_MS } else { COMPUTE_QUIET_MS }
-    } else if graphics {
-        GRAPHICS_BURST_MS
+    let ms = if graphics {
+        GRAPHICS_MS
+    } else if first_frame && waiting <= BURST_QUEUE {
+        COMPUTE_QUIET_MS
     } else {
         COMPUTE_BURST_MS
     };
@@ -698,21 +699,22 @@ mod tests {
     use super::*;
 
     /// `WINMAC_LIVE_BUDGET`: off, half a second always; on, the first 300 frames keep it,
-    /// a quiet first use waits longer than a burst or a slow pipeline's later frames, and an override is taken as given.
+    /// a quiet first compute use waits longer than a burst or a slow pipeline's later frames, a graphics use always
+    /// waits the short time, and an override is taken as given.
     #[test]
-    fn adaptive_live_budget_waits_longer_on_quiet_first_use_and_drops_on_bursts_or_repeats() {
+    fn live_budget_waits_longer_only_on_a_quiet_first_compute_use() {
         assert_eq!(live_budget(false, true, 500, true, 1, None), BUDGET);
         assert_eq!(live_budget(true, true, 100, true, 1, None), BUDGET);
         assert_eq!(live_budget(true, false, 299, false, 50, Some(0)), BUDGET);
         assert_eq!(live_budget(false, true, 500, true, 1, Some(250)), Duration::from_millis(250));
         assert_eq!(live_budget(true, true, 500, false, 50, Some(250)), Duration::from_millis(250));
         assert_eq!(live_budget(true, false, 500, true, 1, Some(0)), Duration::ZERO);
-        assert_eq!(live_budget(true, true, 500, true, 1, None), Duration::from_millis(GRAPHICS_QUIET_MS));
-        assert_eq!(live_budget(true, true, 500, true, BURST_QUEUE, None), Duration::from_millis(GRAPHICS_QUIET_MS));
+        assert_eq!(live_budget(true, true, 500, true, 1, None), Duration::from_millis(GRAPHICS_MS));
+        assert_eq!(live_budget(true, true, 500, true, BURST_QUEUE, None), Duration::from_millis(GRAPHICS_MS));
         assert_eq!(live_budget(true, false, 500, true, BURST_QUEUE, None), Duration::from_millis(COMPUTE_QUIET_MS));
-        assert_eq!(live_budget(true, true, 500, true, BURST_QUEUE + 1, None), Duration::from_millis(GRAPHICS_BURST_MS));
+        assert_eq!(live_budget(true, true, 500, true, BURST_QUEUE + 1, None), Duration::from_millis(GRAPHICS_MS));
         assert_eq!(live_budget(true, false, 500, true, BURST_QUEUE + 1, None), Duration::from_millis(COMPUTE_BURST_MS));
-        assert_eq!(live_budget(true, true, 501, false, 1, None), Duration::from_millis(GRAPHICS_BURST_MS));
+        assert_eq!(live_budget(true, true, 501, false, 1, None), Duration::from_millis(GRAPHICS_MS));
         assert_eq!(live_budget(true, false, 501, false, 1, None), Duration::from_millis(COMPUTE_BURST_MS));
     }
 
